@@ -1,0 +1,112 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  role          String         // "ADMIN", "MEMBER"
+  teamId        String?
+  team          Team?          @relation(fields: [teamId], references: [id])
+  documents     Document[]
+  conversations Conversation[]
+  experts       Expert[]
+  createdAt     DateTime       @default(now())
+}
+
+model Team {
+  id          String     @id @default(uuid())
+  name        String
+  description String?
+  users       User[]
+  documents   Document[]
+  createdAt   DateTime   @default(now())
+}
+
+model Document {
+  id           String   @id @default(uuid())
+  title        String
+  fileType     String   // "PDF", "DOCX", "TXT", "URL", "SLACK_THREAD"
+  scope        String   // "PERSONAL", "TEAM", "ORGANIZATION"
+  content      String   // Full text content
+  summary      String?  // Rich summary markdown
+  actionItems  String?  // JSON stringified array of action items
+  risks        String?  // JSON stringified array of risks
+  faqs         String?  // JSON stringified array of generated FAQs
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  teamId       String?
+  team         Team?    @relation(fields: [teamId], references: [id])
+  chunks       Chunk[]
+  tags         Tag[]    @relation("DocumentTags")
+  createdAt    DateTime @default(now())
+}
+
+model Chunk {
+  id          String   @id @default(uuid())
+  documentId  String
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkText   String
+  embeddingId String?  // Reference to Qdrant vector point ID
+  createdAt   DateTime @default(now())
+}
+
+model Tag {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  documents Document[] @relation("DocumentTags")
+  createdAt DateTime   @default(now())
+}
+
+model Conversation {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  title     String
+  messages  Message[]
+  createdAt DateTime  @default(now())
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String       // "USER", "ASSISTANT"
+  content        String
+  citations      String?      // JSON stringified list of source citations (name, content excerpt)
+  confidence     Float?       // Similarity/Confidence Score (e.g. 0.85)
+  createdAt      DateTime     @default(now())
+}
+
+model KnowledgeGap {
+  id        String   @id @default(uuid())
+  question  String   @unique
+  frequency Int      @default(1)
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Expert {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  topic     String
+  score     Float    @default(0.0)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, topic])
+}
+
+model DecisionMemory {
+  id        String   @id @default(uuid())
+  decision  String
+  context   String   // Surrounding Slack thread dialog context
+  source    String   // Source channel or description (e.g. "#engineering")
+  createdAt DateTime @default(now())
+}
